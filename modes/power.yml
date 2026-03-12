@@ -1,0 +1,31 @@
+# modes/power.yml
+# OmniScan — Power Mode Configuration
+#
+# Mode ini menggunakan scanner enterprise-grade:
+# - Gitleaks   : Secret scanning
+# - Snyk       : Dependency scanning (termasuk transitive deps)
+# - SonarCloud : Static Application Security Testing (SAST)
+#
+# Membutuhkan API token:
+# - SNYK_TOKEN    : dari snyk.io (gratis untuk open source)
+# - SONAR_TOKEN   : dari sonarcloud.io (gratis untuk public repo)
+#
+# Catatan: SonarCloud hanya gratis untuk public repo.
+
+scanners:
+  secret:
+    tool: gitleaks
+    enabled: true
+
+  dependency:
+    tool: snyk
+    enabled: true
+    severity_threshold: high   # low | medium | high | critical
+
+  sast:
+    tool: sonarcloud
+    enabled: true
+
+gate:
+  block_on: high         # low | medium | high | critical
+  fail_silently: false

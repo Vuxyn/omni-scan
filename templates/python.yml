@@ -1,0 +1,31 @@
+# templates/python.yml
+# OmniScan — Template untuk Python (Django / Flask)
+#
+# Cara pakai:
+# 1. Copy file ini ke root repo kamu
+# 2. Rename jadi .omniscan.yml
+# 3. Sesuaikan konfigurasi di bawah
+# 4. Push ke GitHub — pipeline langsung jalan
+
+mode: community        # community | power
+
+notify:
+  telegram: ${{ secrets.TELEGRAM_TOKEN }}
+  telegram_chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+# Hanya diisi jika mode: power
+# tokens:
+#   snyk: ${{ secrets.SNYK_TOKEN }}
+#   sonar: ${{ secrets.SONAR_TOKEN }}
+#   sonar_org: your-sonarcloud-org
+#   sonar_project: your-project-key
+
+gate:
+  block_on: high       # low | medium | high | critical
+  fail_silently: false
+
+# Framework akan auto-detected dari:
+# - manage.py      → Django
+# - requirements.txt dengan flask → Flask
+# - requirements.txt biasa → Python generic
+framework: python

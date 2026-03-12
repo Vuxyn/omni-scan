@@ -1,0 +1,34 @@
+# .omniscan.yml
+# OmniScan — Konfigurasi Default
+#
+# Taruh file ini di root repo project kamu.
+# Dokumentasi lengkap: https://github.com/vuxyn/omni-scan/docs
+
+# Mode 
+# community : Gitleaks + audit CLI + Semgrep (tidak perlu API key)
+# power     : Gitleaks + Snyk + SonarCloud (perlu API key)
+mode: community
+
+# Notifikasi 
+# Tambahkan TELEGRAM_TOKEN dan TELEGRAM_CHAT_ID di GitHub Secrets
+# GitHub Repo → Settings → Secrets → Actions → New Repository Secret
+notify:
+  telegram: ${{ secrets.TELEGRAM_TOKEN }}
+  telegram_chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+# Token (hanya untuk mode: power) 
+# Hapus tanda komentar (#) dan isi jika menggunakan Power Mode
+# tokens:
+#   snyk: ${{ secrets.SNYK_TOKEN }}
+#   sonar: ${{ secrets.SONAR_TOKEN }}
+#   sonar_org: your-sonarcloud-org
+#   sonar_project: your-project-key
+
+# Quality Gate 
+# block_on  : Level minimum yang akan memblokir merge
+#             Opsi: low | medium | high | critical
+# fail_silently : true  = scan jalan tapi tidak block merge
+#                 false = block merge jika ditemukan issue
+gate:
+  block_on: high
+  fail_silently: false

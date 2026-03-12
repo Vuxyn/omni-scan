@@ -1,0 +1,180 @@
+name: OmniScan Pipeline
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main, master, production]
+
+jobs:
+  omniscan:
+    name: OmniScan Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history untuk Gitleaks
+
+      # 2. Baca config .omniscan.yml
+      - name: Load OmniScan Config
+        id: config
+        run: |
+          if [ ! -f ".omniscan.yml" ]; then
+            echo ".omniscan.yml tidak ditemukan, menggunakan default (community mode)"
+            MODE="community"
+            BLOCK_ON="high"
+          else
+            MODE=$(grep "^mode:" .omniscan.yml | awk '{print $2}' | tr -d '"')
+            BLOCK_ON=$(grep "block_on:" .omniscan.yml | awk '{print $2}' | tr -d '"')
+            MODE=${MODE:-community}
+            BLOCK_ON=${BLOCK_ON:-high}
+          fi
+          echo "mode=$MODE" >> $GITHUB_OUTPUT
+          echo "block_on=$BLOCK_ON" >> $GITHUB_OUTPUT
+          echo "Mode: $MODE | Block on: $BLOCK_ON"
+
+      # 3. Auto-Detect Framework
+      - name: Auto-Detect Framework
+        id: detect
+        run: bash core/detect/framework.sh
+
+      # 4. Secret Scan (Gitleaks)
+      - name: Secret Scan - Gitleaks
+        id: secret_scan
+        continue-on-error: true
+        run: bash core/scanners/secret.sh   
+
+      # 5a. Dependency Scan - Community Mode
+      - name: Dependency Scan - Community Mode
+        id: dep_scan_community
+        if: steps.config.outputs.mode == 'community'
+        continue-on-error: true
+        run: bash core/scanners/dependency.sh
+        env:
+          FRAMEWORK: ${{ steps.detect.outputs.framework }}
+          BLOCK_ON: ${{ steps.config.outputs.block_on }}
+
+      # 5b. Dependency Scan - Power Mode (Snyk)
+      - name: Dependency Scan - Power Mode (Snyk)
+        id: dep_scan_power
+        if: steps.config.outputs.mode == 'power'
+        continue-on-error: true
+        run: bash core/scanners/dependency.sh
+        env:
+          MODE: power
+          FRAMEWORK: ${{ steps.detect.outputs.framework }}
+          BLOCK_ON: ${{ steps.config.outputs.block_on }}
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+      # 6a. SAST - Community Mode (Semgrep)
+      - name: SAST - Community Mode (Semgrep)
+        id: sast_community
+        if: steps.config.outputs.mode == 'community'
+        continue-on-error: true
+        run: bash core/scanners/sast.sh
+        env:
+          MODE: community
+          FRAMEWORK: ${{ steps.detect.outputs.framework }}
+          BLOCK_ON: ${{ steps.config.outputs.block_on }}
+
+      # 6b. SAST - Power Mode (SonarCloud)
+      - name: SAST - Power Mode (SonarCloud)
+        id: sast_power
+        if: steps.config.outputs.mode == 'power'
+        continue-on-error: true
+        uses: SonarSource/sonarcloud-github-action@master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      # 7. Evaluate Quality Gate
+      - name: Evaluate Quality Gate
+        id: gate
+        run: |
+          SECRET_RESULT="${{ steps.secret_scan.outcome }}"
+          DEP_COMMUNITY="${{ steps.dep_scan_community.outcome }}"
+          DEP_POWER="${{ steps.dep_scan_power.outcome }}"
+          SAST_COMMUNITY="${{ steps.sast_community.outcome }}"
+          SAST_POWER="${{ steps.sast_power.outcome }}"
+
+          MODE="${{ steps.config.outputs.mode }}"
+          FAILED=false
+
+          if [ "$SECRET_RESULT" == "failure" ]; then
+            echo "Secret Scan: FAILED"
+            FAILED=true
+          else
+            echo "Secret Scan: PASSED"
+          fi
+
+          if [ "$MODE" == "community" ]; then
+            if [ "$DEP_COMMUNITY" == "failure" ]; then
+              echo "Dependency Scan: FAILED"
+              FAILED=true
+            else
+              echo "Dependency Scan: PASSED"
+            fi
+
+            if [ "$SAST_COMMUNITY" == "failure" ]; then
+              echo "SAST (Semgrep): FAILED"
+              FAILED=true
+            else
+              echo "SAST (Semgrep): PASSED"
+            fi
+          fi
+
+          if [ "$MODE" == "power" ]; then
+            if [ "$DEP_POWER" == "failure" ]; then
+              echo "Dependency Scan (Snyk): FAILED"
+              FAILED=true
+            else
+              echo "Dependency Scan (Snyk): PASSED"
+            fi
+
+            if [ "$SAST_POWER" == "failure" ]; then
+              echo "SAST (SonarCloud): FAILED"
+              FAILED=true
+            else
+              echo "SAST (SonarCloud): PASSED"
+            fi
+          fi
+
+          echo "failed=$FAILED" >> $GITHUB_OUTPUT
+
+      # 8. Kirim Notifikasi Telegram
+      - name: Notify - Telegram
+        if: always()
+        run: |
+          if [ -z "$TELEGRAM_TOKEN" ]; then
+            echo "TELEGRAM_TOKEN is not set, skipping notification."
+            exit 0
+          fi
+          bash core/notify/telegram.sh
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          MODE: ${{ steps.config.outputs.mode }}
+          FRAMEWORK: ${{ steps.detect.outputs.framework }}
+          SECRET_RESULT: ${{ steps.secret_scan.outcome }}
+          DEP_RESULT: ${{ steps.dep_scan_community.outcome || steps.dep_scan_power.outcome }}
+          SAST_RESULT: ${{ steps.sast_community.outcome || steps.sast_power.outcome }}
+          PIPELINE_STATUS: ${{ steps.gate.outputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      # 9. Final Gate - Fail pipeline jika ada issue
+      - name: Final Quality Gate
+        if: steps.gate.outputs.failed == 'true'
+        run: |
+          echo ""
+          echo "----------------------------------------"
+          echo "OmniScan: PIPELINE FAILED"
+          echo "----------------------------------------"
+          echo "Satu atau lebih security scan menemukan issue."
+          echo "Merge diblokir sampai semua issue diselesaikan."
+          echo "----------------------------------------"
+          exit 1

@@ -1,0 +1,39 @@
+# templates/generic.yml
+# OmniScan — Template Generic
+#
+# Gunakan template ini jika framework kamu belum ada templatenya
+# atau jika repo kamu menggunakan multi-language.
+#
+# Cara pakai:
+# 1. Copy file ini ke root repo kamu
+# 2. Rename jadi .omniscan.yml
+# 3. Sesuaikan konfigurasi di bawah
+# 4. Push ke GitHub — pipeline langsung jalan
+
+mode: community        # community | power
+
+notify:
+  telegram: ${{ secrets.TELEGRAM_TOKEN }}
+  telegram_chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+# Hanya diisi jika mode: power
+# tokens:
+#   snyk: ${{ secrets.SNYK_TOKEN }}
+#   sonar: ${{ secrets.SONAR_TOKEN }}
+#   sonar_org: your-sonarcloud-org
+#   sonar_project: your-project-key
+
+gate:
+  block_on: high       # low | medium | high | critical
+  fail_silently: false
+
+# OmniScan akan auto-detect framework dari file berikut:
+# package.json      → Node.js / Next.js / React
+# composer.json     → Laravel / PHP
+# requirements.txt  → Python / Django / Flask
+# Gemfile           → Ruby / Rails
+# go.mod            → Go
+# Cargo.toml        → Rust
+# pom.xml           → Java / Spring
+#
+# Jika tidak terdeteksi, akan menggunakan ruleset OWASP Top 10

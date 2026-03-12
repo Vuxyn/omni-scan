@@ -1,0 +1,42 @@
+# modes/community.yml
+# OmniScan — Community Mode Configuration
+#
+# Mode ini menggunakan tools open source sepenuhnya:
+# - Gitleaks  : Secret scanning
+# - audit CLI : Dependency scanning (npm/pip/composer/dll.)
+# - Semgrep   : Static Application Security Testing (SAST)
+#
+# Tidak membutuhkan API key apapun.
+# Gratis tanpa batas untuk semua jenis repo.
+
+scanners:
+  secret:
+    tool: gitleaks
+    enabled: true
+
+  dependency:
+    tool: audit          # npm audit / pip audit / composer audit (auto-detect)
+    enabled: true
+
+  sast:
+    tool: semgrep
+    enabled: true
+    rulesets:
+      default: p/owasp-top-ten
+      nextjs: p/react p/javascript p/typescript p/owasp-top-ten
+      react: p/react p/javascript p/typescript p/owasp-top-ten
+      nodejs: p/nodejs p/javascript p/owasp-top-ten
+      laravel: p/php p/laravel p/owasp-top-ten
+      php: p/php p/owasp-top-ten
+      django: p/django p/python p/owasp-top-ten
+      flask: p/flask p/python p/owasp-top-ten
+      python: p/python p/owasp-top-ten
+      rails: p/ruby p/rails p/owasp-top-ten
+      ruby: p/ruby p/owasp-top-ten
+      go: p/golang p/owasp-top-ten
+      rust: p/rust
+      java: p/java p/spring p/owasp-top-ten
+
+gate:
+  block_on: high         # low | medium | high | critical
+  fail_silently: false
